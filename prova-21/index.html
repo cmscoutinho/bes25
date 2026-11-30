@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Prova · Banco de Dados III · BES-2025</title>
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="faixa-inst"></div>
+
+  <!-- ===================== LANDING ===================== -->
+  <a class="pular" href="#f-inicio" id="pular-inicio">Ir para o formulário de entrada</a>
+  <section id="tela-inicio" class="landing">
+    <div class="landing-caixa">
+      <div class="marca">
+        <div class="marca-id">
+          <img src="img/uepa-logo.png" alt="Brasão da Universidade do Estado do Pará">
+          <div>
+            <div class="inst">Universidade do Estado do Pará · Engenharia de Software</div>
+            <div class="sobre" id="l-sobre">Banco de Dados III · Turma BES-2025</div>
+            <h1 id="l-titulo">Avaliação</h1>
+            <div class="muted" id="l-prof"></div>
+          </div>
+        </div>
+        <span id="l-estado" class="pilula"><span class="ponto"></span> Carregando…</span>
+      </div>
+
+      <div class="landing-grade">
+        <div class="cartao instrucoes">
+          <h2>Instruções</h2>
+          <ol>
+            <li>Para fazer a prova <b>em grupo</b>, adicione os colegas logo abaixo do seu nome; sem colegas, a prova é individual. Em grupo, ela é respondida em <b>um único computador</b>. Colegas que chegarem depois podem ser incluídos durante a prova pelo botão <b>“Grupo”</b>, no topo.</li>
+            <li>Para iniciar, digite o <b>código de acesso</b> informado pelo professor e, se for o caso, escolha o <b>tipo de prova</b>.</li>
+            <li>A única consulta permitida é a aba <b>“Material de consulta”</b>: resumo dos conceitos, <b>funções e snippets T-SQL</b> e os <b>slides em PDF</b> (com busca). Ela também pode ser aberta ao lado da questão.</li>
+            <li>Há questões <b>objetivas</b> (5 alternativas), <b>interativas</b> (arrastar e soltar), de <b>implementação de código</b> (em um editor T-SQL<span id="l-exec">, com o botão <b>Executar</b>, que roda o seu código num banco de exemplo do cenário e mostra resultados e erros como o SQL Server</span>) e <b>discursivas</b>. O valor de cada questão aparece no cabeçalho dela.</li>
+            <li>A prova acontece em <b>tela cheia</b>. Sair da tela cheia, trocar de aba, minimizar a janela ou alternar para outro programa são ações <b>registradas e enviadas ao professor</b>, com horário e duração.</li>
+            <li><b>Copiar, recortar e colar estão desativados</b> durante a prova.</li>
+            <li>As respostas são salvas no seu navegador a cada alteração e enviadas ao servidor periodicamente. Se a internet cair, continue respondendo. Se o navegador fechar, entre de novo com o <b>mesmo nome e matrícula</b>.</li>
+            <li>O relógio no topo mostra o tempo até o horário máximo. <b>Quando o tempo acabar, a prova é bloqueada e enviada automaticamente.</b></li>
+            <li>Ao final, você recebe um <b>código de consulta</b> e pode <b>baixar o arquivo</b> com suas respostas. Com o código e a matrícula, você verá a correção quando o professor liberar.</li>
+            <li>Use um computador com Chrome, Edge ou Firefox atualizados. Celulares não são recomendados.</li>
+          </ol>
+          <div id="l-extra"></div>
+        </div>
+
+        <div class="cartao">
+          <div class="janela-info" id="l-janela">
+            <span class="muted">Verificando horário da prova…</span>
+          </div>
+          <form id="f-inicio" autocomplete="off" novalidate>
+            <fieldset class="integ-box" id="l-integrantes">
+              <legend>Integrantes da prova</legend>
+              <div class="integ-cab" aria-hidden="true"><span>Nome completo</span><span>Matrícula</span><span></span></div>
+              <div class="integ-linha">
+                <input type="text" id="in-nome" maxlength="120" required placeholder="Seu nome completo" aria-label="Seu nome completo">
+                <input type="text" id="in-mat" maxlength="20" required placeholder="Sua matrícula" aria-label="Sua matrícula">
+                <span class="integ-voce" aria-hidden="true">você</span>
+              </div>
+              <div id="l-colegas"></div>
+              <button type="button" class="btn-link oculto" id="btn-add-colega">+ adicionar colega</button>
+              <p class="peq muted integ-modo" id="l-modo" aria-live="polite"></p>
+            </fieldset>
+            <fieldset class="tipo-box oculto" id="l-tipo">
+              <legend>Qual prova você vai fazer?</legend>
+              <div id="l-tipos" class="tipo-opcoes"></div>
+            </fieldset>
+            <label class="campo oculto" id="l-codigo"><span>Código de acesso</span>
+              <input type="text" id="in-codigo" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Informado pelo professor" style="font-family:var(--mono);letter-spacing:.12em;text-transform:uppercase">
+            </label>
+            <div class="check-a11y">
+              <label class="check"><input type="checkbox" id="in-a11y" aria-describedby="a11y-desc">
+                <span><b>Usar modo acessível</b> (leitor de tela e teclado)</span></label>
+              <p class="peq muted" id="a11y-desc" style="margin:4px 0 0 25px">Troca o arrastar e soltar por listas e botões, mostra os slides como texto e aumenta a fonte. Pode ser usado por qualquer aluno.</p>
+            </div>
+            <label class="check" style="margin-bottom:16px">
+              <input type="checkbox" id="in-ok">
+              <span class="peq">Li as instruções e estou ciente de que as saídas da tela cheia, trocas de aba e minimizações serão registradas.</span>
+            </label>
+            <button class="btn primario grande" id="btn-iniciar" type="submit" style="width:100%" disabled>Iniciar prova em tela cheia</button>
+          </form>
+          <div id="l-erro"></div>
+          <div id="l-ja-enviada"></div>
+          <p class="peq muted" style="margin-top:14px">Já fez a prova? <a href="consulta.html">Consultar resultado</a></p>
+        </div>
+      </div>
+      <p class="rodape-inst"><b>UEPA</b> · Universidade do Estado do Pará · Campus XX – Castanhal · Bacharelado em Engenharia de Software</p>
+    </div>
+  </section>
+
+  <!-- ===================== PROVA ===================== -->
+  <section id="tela-prova" class="oculto">
+    <a class="pular" href="#principal" id="pular-prova">Ir para a questão</a>
+    <header class="topo">
+      <img class="logo-topo" src="img/uepa-logo.png" alt="UEPA">
+      <div class="ident"><b id="t-nome"></b><span id="t-sub"></span></div>
+      <nav class="abas" role="tablist">
+        <button class="aba ativa" data-v="prova" role="tab">Prova</button>
+        <button class="aba" data-v="material" role="tab">Material de consulta</button>
+      </nav>
+      <button class="btn mini btn-grupo" id="btn-grupo" title="Integrantes do grupo" aria-haspopup="dialog">👥 Individual</button>
+      <button class="btn mini btn-ocorr" id="btn-ocorr" aria-haspopup="dialog">⚠ Ocorrências: 0</button>
+      <div class="salvamento" id="t-salv" title="Clique para salvar agora" style="cursor:pointer">—</div>
+      <div class="relogio" id="t-relogio" title="Tempo restante" role="timer" aria-live="off" aria-label="Tempo restante">--:--</div>
+      <button class="btn sucesso" id="btn-finalizar">Finalizar prova</button>
+    </header>
+    <div id="v-prova" class="prova-corpo">
+      <nav class="lateral" id="lateral" aria-label="Lista de questões"></nav>
+      <main class="principal" id="principal" tabindex="-1"></main>
+      <aside class="painel-lado oculto" id="painel-lado"></aside>
+    </div>
+    <div id="v-material" class="oculto"><div id="material"></div></div>
+  </section>
+
+  <!-- overlay: fora da tela cheia -->
+  <div id="overlay-fs" class="overlay oculto" role="alertdialog" aria-modal="true" aria-labelledby="fs-tit" aria-describedby="fs-desc">
+    <div class="caixa">
+      <img src="img/uepa-logo.png" alt="UEPA">
+      <h2 id="fs-tit">Você está fora da tela cheia</h2>
+      <p id="fs-desc">Este evento foi <b>registrado</b> e será enviado ao professor, com horário e duração. Para continuar respondendo, volte para a tela cheia.</p>
+      <button class="btn primario grande" id="btn-volta-fs">Voltar para a tela cheia</button>
+      <p class="peq" style="margin-top:14px">O relógio da prova continua correndo.</p>
+    </div>
+  </div>
+
+  <!-- overlay: envio / bloqueio -->
+  <div id="overlay-envio" class="overlay oculto" role="alertdialog" aria-modal="true" aria-labelledby="env-titulo" aria-describedby="env-msg">
+    <div class="caixa">
+      <div class="spinner" id="env-spin"></div>
+      <h2 id="env-titulo">Enviando sua prova…</h2>
+      <p id="env-msg">Não feche esta janela.</p>
+      <div id="env-acoes"></div>
+    </div>
+  </div>
+
+  <div id="aviso-evento" class="aviso-evento oculto"></div>
+
+  <!-- ===================== FIM ===================== -->
+  <section id="tela-fim" class="oculto"></section>
+
+  <script src="js/config.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/marca.js"></script>
+  <script src="js/tsql.js"></script>
+  <script src="js/widgets.js"></script>
+  <script src="vendor/pdfjs/pdf.min.js"></script>
+  <script src="js/leitor-pdf.js"></script>
+  <script src="js/prova.js"></script>
+</body>
+</html>
