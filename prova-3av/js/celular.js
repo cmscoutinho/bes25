@@ -26,16 +26,14 @@
 
   async function ligarCamera() {
     if (C.stream) C.stream.getTracks().forEach(t => t.stop());
-    let st;
-    try {
-      st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: C.frontal ? 'user' : 'environment', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 20 } } });
-    } catch (e) { throw new Error(P.Cam.mensagemErro(e)); }
+    const st = await P.Cam.ligar({ facingMode: C.frontal ? 'user' : 'environment' });
     C.stream = st;
+    $('#cel-mic').textContent = st.getAudioTracks().length ? '🎤 Microfone ligado.' : '⚠ Microfone não disponível: permita o microfone para este site e toque em “Reativar câmera”.';
     $('#cel-video').srcObject = st;
     $('#cel-video').classList.toggle('espelho', C.frontal);
     const t = st.getVideoTracks()[0];
     t.addEventListener('ended', () => { if (!C.parado) { estado('A câmera foi desligada. Toque em “Reativar câmera”.', 'ruim'); $('#cel-religar').classList.remove('oculto'); sinal(); } });
-    if (C.pc) C.pc.getSenders().forEach(s => { if (s.track && s.track.kind === 'video') s.replaceTrack(t).catch(() => { }); });
+    P.Cam.trocarTrilhas(C.pc, st);
     $('#cel-religar').classList.add('oculto');
   }
   async function iniciarCamera() {
@@ -58,7 +56,8 @@
     if (!C.token || C.parado || enviando) return;
     enviando = true;
     try {
-      const r = await P.api('cam_cel_sinal', { celToken: C.token, ok: camOk() }, { tentativas: 0, timeout: 15000 });
+      const info = (C.frontal ? 'câmera frontal' : 'câmera traseira') + (C.stream && C.stream.getAudioTracks().length ? ', com microfone' : ', sem microfone');
+      const r = await P.api('cam_cel_sinal', { celToken: C.token, ok: camOk(), info }, { tentativas: 0, timeout: 15000 });
       if (r.provaEncerrada) return parar('A prova foi encerrada. Você já pode fechar esta página.');
       if (r.substituido) return parar('Outro celular foi pareado a esta prova. Esta página foi desconectada.');
       if (camOk()) estado(r.emUso ? '● Câmera ligada e conectada à prova' : '● Câmera ligada. Volte ao computador e inicie a prova.', 'bom');

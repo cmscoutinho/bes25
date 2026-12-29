@@ -3,7 +3,7 @@
   'use strict';
   const { h, $, $$ } = P;
   const W = P.widgets;
-  const S = { tipos: {}, filtroTipo: '', senha: '', cfg: null, estado: '', questoes: [], subs: [], eventos: [], aba: 'acomp', detalhe: null, filtro: '', filtroStatus: '', timer: null, agoraServ: 0 };
+  const S = { chatV: null, conversas: [], chatNaoLidas: 0, chatSel: null, chatIni: false, chatUlt: {}, tChat: null, tituloBase: document.title, tipos: {}, filtroTipo: '', senha: '', cfg: null, estado: '', questoes: [], subs: [], eventos: [], aba: 'acomp', detalhe: null, filtro: '', filtroStatus: '', timer: null, agoraServ: 0 };
   const qPor = id => S.questoes.find(q => q.id === id);
   const chamar = (acao, dados, opt) => P.api(acao, Object.assign({ senha: S.senha }, dados || {}), opt);
 
@@ -36,6 +36,9 @@
     await atualizar();
     $('#chk-auto').checked = S.estado === 'aberta';
     programarAuto();
+    clearInterval(S.tChat);
+    S.tChat = setInterval(resumoChat, 5000);
+    resumoChat();
   }
   $('#f-login').addEventListener('submit', async e => {
     e.preventDefault();
@@ -58,7 +61,7 @@
   function trocarAba(a) {
     S.aba = a;
     $$('.prof-aba').forEach(b => b.classList.toggle('ativa', b.dataset.aba === a));
-    ['acomp', 'config', 'material', 'llm', 'eventos'].forEach(x => $('#aba-' + x).classList.toggle('oculto', x !== a));
+    ['acomp', 'config', 'material', 'llm', 'eventos', 'mensagens'].forEach(x => $('#aba-' + x).classList.toggle('oculto', x !== a));
     renderAba();
   }
 
@@ -86,6 +89,7 @@
     else if (S.aba === 'config') renderConfig();
     else if (S.aba === 'material') renderMaterialProf();
     else if (S.aba === 'llm') renderLLM();
+    else if (S.aba === 'mensagens') renderMensagens(true);
     else renderEventos();
   }
 
@@ -172,7 +176,7 @@
           const o = somaCat(s, 'obj'), i = somaCat(s, 'int'), cd = somaCat(s, 'cod'), d = somaCat(s, 'disc');
           const ev = resumoEventos(s.matricula);
           return h('tr', { class: 'clicavel', onclick: () => abrirDetalhe(s.matricula) },
-            h('td', null, h('b', null, s.nome), s.notas.revisada ? h('span', { class: 'pilula verde', style: { marginLeft: '6px' } }, 'revisada') : null, nomeGrupo(s)),
+            h('td', null, h('b', null, s.nome), chatPendente(s.matricula) ? h('span', { class: 'chat-badge', title: 'Mensagens não lidas no chat' }, '💬 ' + chatPendente(s.matricula)) : null, s.notas.revisada ? h('span', { class: 'pilula verde', style: { marginLeft: '6px' } }, 'revisada') : null, nomeGrupo(s)),
             h('td', { class: 'mono' }, s.matricula),
             h('td', null, pilulaTipo(s.tipo), s.tempoExtra ? h('div', { class: 'peq muted' }, '+' + s.tempoExtra + ' min') : null, s.acessivel ? h('div', { class: 'peq muted' }, 'acessível') : null),
             h('td', null, pilulaStatus(s.status)),
@@ -373,7 +377,8 @@
           ev.semfs ? h('span', { class: 'pilula vermelho' }, 'Navegador sem tela cheia') : null),
         h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' } },
           s.status !== 'em_andamento' ? h('button', { class: 'btn mini', onclick: () => acao('em_andamento', 'Reabrir a prova de ' + s.nome + '? O aluno poderá entrar de novo (com o mesmo nome) enquanto o prazo estiver aberto.') }, 'Reabrir prova') : null,
-          s.status === 'em_andamento' && window.P.Cam ? h('button', { class: 'btn mini primario', onclick: () => verCamera(s) }, '📷 Ver câmera ao vivo') : null,
+          s.status === 'em_andamento' && window.P.Cam ? h('button', { class: 'btn mini primario', onclick: () => verCamera(s) }, '📷 Ver e ouvir ao vivo') : null,
+          h('button', { class: 'btn mini', onclick: () => { S.detalhe = null; S.chatSel = s.matricula; trocarAba('mensagens'); } }, '💬 Mensagens' + (chatPendente(s.matricula) ? ' (' + chatPendente(s.matricula) + ' nova' + (chatPendente(s.matricula) > 1 ? 's' : '') + ')' : '')),
           s.status === 'em_andamento' ? h('button', { class: 'btn mini', onclick: () => acao('enviada', 'Encerrar agora a prova de ' + s.nome + '? Valerá a última gravação.') }, 'Encerrar agora') : null,
           s.status !== 'bloqueada' ? h('button', { class: 'btn mini', onclick: () => acao('bloqueada', 'Bloquear o acesso de ' + s.nome + '?') }, 'Bloquear') : null,
           h('button', { class: 'btn mini fantasma', style: { color: 'var(--vermelho)' }, onclick: excluir }, 'Excluir registro'))),
@@ -432,6 +437,20 @@
     const video = h('video', { autoplay: true, muted: true, playsinline: true, class: 'cam-video', 'aria-label': 'Câmera ao vivo de ' + s.nome });
     video.muted = true;
     const estado = h('p', { class: 'peq', role: 'status', 'aria-live': 'polite' }, 'Pedindo a câmera ao navegador do aluno…');
+    // áudio: começa mudo (regra de reprodução automática dos navegadores) e liga assim que possível
+    const ms = new MediaStream();
+    let temAudio = false;
+    const btnSom = h('button', { type: 'button', class: 'btn mini', disabled: true }, '🔈 Aguardando o áudio…');
+    const infoSom = h('span', { class: 'peq muted' });
+    const atualizarSom = () => {
+      if (!temAudio) { btnSom.disabled = true; btnSom.textContent = '🔇 Sem áudio'; return; }
+      btnSom.disabled = false;
+      btnSom.textContent = video.muted ? '🔊 Ouvir o aluno' : '🔇 Silenciar';
+      btnSom.setAttribute('aria-pressed', video.muted ? 'false' : 'true');
+      infoSom.textContent = video.muted ? 'Som desligado.' : 'Ouvindo o microfone do aluno.';
+    };
+    btnSom.addEventListener('click', () => { video.muted = !video.muted; video.play().catch(() => { }); atualizarSom(); });
+    const ligarSom = () => { video.muted = false; video.play().then(atualizarSom).catch(() => { video.muted = true; atualizarSom(); infoSom.textContent = 'Clique em “Ouvir o aluno” para ligar o som.'; }); };
     let pc = null, id = null, encerrado = false, tCron = null, ini = 0;
     const fechar = () => {
       if (encerrado) return;
@@ -443,15 +462,19 @@
     const falhou = msg => { estado.textContent = msg; estado.style.color = 'var(--vermelho)'; };
     const modal = P.modal({
       titulo: 'Câmera ao vivo · ' + s.nome, largo: true,
-      corpo: h('div', null, h('div', { class: 'cam-palco' }, video), estado,
-        h('p', { class: 'peq muted' }, 'O aluno vê na tela um aviso de que você está assistindo. A imagem não é gravada; ao fechar esta janela, a transmissão termina.')),
+      corpo: h('div', null, h('div', { class: 'cam-palco' }, video), estado, h('div', { class: 'cam-som' }, btnSom, infoSom),
+        h('p', { class: 'peq muted' }, 'O aluno vê na tela um aviso de que você está vendo e ouvindo. Nada é gravado; ao fechar esta janela, a transmissão termina.')),
       botoes: [{ texto: 'Encerrar', classe: 'primario', valor: true }]
     });
     modal.then(fechar, fechar);
     try {
       const of = await P.Cam.criarOferta();
       pc = of.pc;
-      pc.addEventListener('track', ev => { video.srcObject = ev.streams[0] || new MediaStream([ev.track]); video.play().catch(() => { }); });
+      pc.addEventListener('track', ev => {
+        ms.addTrack(ev.track);
+        if (video.srcObject !== ms) video.srcObject = ms;
+        if (ev.track.kind === 'audio') { temAudio = true; ligarSom(); } else video.play().catch(() => { });
+      });
       pc.addEventListener('connectionstatechange', () => {
         if (encerrado) return;
         const st = pc.connectionState;
@@ -459,6 +482,7 @@
           ini = Date.now(); estado.style.color = '';
           const cron = () => { const sg = Math.round((Date.now() - ini) / 1000); estado.textContent = '● Ao vivo há ' + (sg >= 60 ? Math.floor(sg / 60) + ' min ' : '') + (sg % 60) + ' s'; };
           cron(); clearInterval(tCron); tCron = setInterval(cron, 1000);
+          setTimeout(() => { if (!temAudio && !encerrado) { atualizarSom(); infoSom.textContent = 'O aluno está sem microfone (não existe ou não foi liberado).'; } }, 2500);
         } else if (st === 'failed') falhou('A conexão de vídeo falhou. A rede pode estar bloqueando conexões diretas entre os computadores (veja “Câmera ao vivo” no LEIA-ME: servidor TURN).');
         else if (st === 'disconnected') falhou('A transmissão foi interrompida (o aluno pode ter fechado a página, desligado a câmera ou perdido a conexão).');
       });
@@ -480,6 +504,165 @@
       }
       if (!encerrado) falhou('O aluno não respondeu. A página da prova pode estar fechada ou sem internet.');
     } catch (e) { falhou(e.message); }
+  }
+
+  // ============================================================
+  //  Mensagens (chat com os alunos). Consulta leve a cada 5 s: a planilha só é lida quando há novidade.
+  // ============================================================
+  const chatPendente = mat => { const c = S.conversas.find(x => x.matricula === mat); return c ? c.naoLidas : 0; };
+  const horaChat = iso => { const d = new Date(iso); return isNaN(d) ? '' : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  async function resumoChat() {
+    try {
+      const r = await chamar('prof_chat_resumo', { v: S.chatV || undefined }, { tentativas: 0, timeout: 12000 });
+      if (r.igual) return;
+      S.chatV = r.v;
+      const novas = [];
+      (r.conversas || []).forEach(c => {
+        const ant = S.chatUlt[c.matricula];
+        if (S.chatIni && c.ultima && c.ultima.de === 'aluno' && c.ultima.id !== ant && c.naoLidas) novas.push(c);
+        S.chatUlt[c.matricula] = c.ultima && c.ultima.id;
+      });
+      S.conversas = r.conversas || [];
+      S.chatAvisos = r.avisos || 0;
+      S.chatNaoLidas = r.naoLidas || 0;
+      S.chatIni = true;
+      marcadorChat();
+      novas.forEach(notificarChat);
+      if (S.aba === 'mensagens') renderMensagens(true);
+      else if (novas.length && S.aba === 'acomp' && !S.detalhe) renderAcomp();
+    } catch (e) { /* tenta de novo em 5 s */ }
+  }
+  function marcadorChat() {
+    const n = S.chatNaoLidas;
+    const b = $('#aba-chat-badge');
+    if (b) { b.textContent = n; b.classList.toggle('oculto', !n); }
+    document.title = (n ? '(' + n + ') 💬 ' : '') + S.tituloBase;
+  }
+  function bipeProf() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      const c = new AC();
+      [0, .18].forEach((t0, i) => {
+        const o = c.createOscillator(), g = c.createGain();
+        o.frequency.value = i ? 1175 : 880;
+        g.gain.setValueAtTime(.12, c.currentTime + t0); g.gain.exponentialRampToValueAtTime(.0001, c.currentTime + t0 + .25);
+        o.connect(g); g.connect(c.destination); o.start(c.currentTime + t0); o.stop(c.currentTime + t0 + .26);
+      });
+      setTimeout(() => c.close(), 900);
+    } catch (e) { }
+  }
+  /** Notificação de mensagem nova: cartão clicável no painel, som e (se permitido) notificação do sistema. */
+  function notificarChat(c) {
+    const nome = c.nome || c.matricula;
+    let box = document.getElementById('notif-chat');
+    if (!box) { box = h('div', { id: 'notif-chat', class: 'notif-chat', role: 'region', 'aria-label': 'Notificações de mensagens' }); document.body.append(box); }
+    const anterior = box.querySelector('[data-mat="' + c.matricula + '"]');
+    if (anterior) anterior.remove();
+    const abrir = () => { S.detalhe = null; S.chatSel = c.matricula; trocarAba('mensagens'); window.focus(); card.remove(); };
+    const card = h('div', { class: 'notif', role: 'alert', 'data-mat': c.matricula },
+      h('div', { class: 'notif-tit' }, '💬 ' + nome + (c.naoLidas > 1 ? ' (' + c.naoLidas + ' novas)' : '')),
+      h('div', { class: 'notif-txt' }, c.ultima.texto),
+      h('div', { class: 'notif-acoes' },
+        h('button', { type: 'button', class: 'btn mini primario', onclick: abrir }, 'Responder'),
+        h('button', { type: 'button', class: 'btn mini fantasma', onclick: () => card.remove() }, 'Dispensar')));
+    box.append(card);
+    setTimeout(() => card.remove(), 20000);
+    bipeProf();
+    try {
+      if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
+        const n = new Notification('💬 ' + nome + ' (prova)', { body: c.ultima.texto, tag: 'chat-' + c.matricula });
+        n.onclick = () => { abrir(); n.close(); };
+      }
+    } catch (e) { }
+  }
+  function renderMensagens(soAtualizar) {
+    const alvo = $('#aba-mensagens');
+    const nomeDe = mat => { const s = S.subs.find(x => x.matricula === mat); const c = S.conversas.find(x => x.matricula === mat); return (s && s.nome) || (c && c.nome) || mat; };
+    if (soAtualizar && alvo.querySelector('.chat-prof') && S.chatUI && S.chatMostrado === S.chatSel) {
+      S.chatUI.desenharConversas();
+      if (S.chatRecarregar) S.chatRecarregar();
+      return;
+    }
+    const andamento = S.subs.filter(s => s.status === 'em_andamento');
+    const convs = h('div', { class: 'chat-convs', role: 'list', 'aria-label': 'Conversas' });
+    const painel = h('div', { class: 'chat-thread' });
+    const sel = h('select', { 'aria-label': 'Iniciar conversa com um aluno', style: { width: 'auto', maxWidth: '340px' } },
+      h('option', { value: '' }, 'Escrever para um aluno…'),
+      andamento.map(s => h('option', { value: s.matricula }, s.nome + ' (' + s.matricula + ')')));
+    sel.addEventListener('change', () => { if (sel.value) { S.chatSel = sel.value; sel.value = ''; desenharConversas(); abrirThread(); } });
+    const permissao = 'Notification' in window && Notification.permission === 'default'
+      ? h('button', { class: 'btn mini', onclick: async (ev) => { const b = ev.currentTarget; try { await Notification.requestPermission(); } catch (e) { } b.remove(); } }, '🔔 Ativar notificações do navegador') : null;
+    P.set(alvo,
+      h('div', { style: { display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '12px' } },
+        h('p', { class: 'peq muted', style: { margin: '0', flex: '1', minWidth: '260px' } }, 'Perguntas enviadas pelos alunos durante a prova. Mensagens novas tocam um aviso sonoro e aparecem no canto da tela em qualquer aba do painel (e como notificação do sistema, se ativada). O aluno vê “✓ visto” quando você abre a conversa.'),
+        sel, permissao),
+      h('div', { class: 'chat-prof' }, convs, painel));
+    function desenharConversas() {
+      const itens = [{ matricula: '*', nome: '📢 Aviso para todos', naoLidas: 0, ultima: null, todos: true }].concat(S.conversas);
+      if (S.chatSel && S.chatSel !== '*' && !S.conversas.find(c => c.matricula === S.chatSel)) itens.splice(1, 0, { matricula: S.chatSel, nome: nomeDe(S.chatSel), naoLidas: 0, ultima: null });
+      P.set(convs, itens.map(c => h('button', {
+        type: 'button', role: 'listitem', class: 'chat-conv' + (c.matricula === S.chatSel ? ' ativa' : '') + (c.naoLidas ? ' nova' : ''), 'aria-current': c.matricula === S.chatSel ? 'true' : null,
+        onclick: () => { S.chatSel = c.matricula; desenharConversas(); abrirThread(); }
+      },
+        h('span', { class: 'nome' }, h('span', null, c.todos ? c.nome : nomeDe(c.matricula)), c.naoLidas ? h('span', { class: 'chat-badge', 'aria-label': c.naoLidas + ' não lidas' }, c.naoLidas) : null),
+        h('span', { class: 'prev' }, c.todos ? 'Mensagem para todos os alunos em prova' + (S.chatAvisos ? ' · ' + S.chatAvisos + ' enviado(s)' : '')
+          : c.ultima ? (c.ultima.de === 'prof' ? 'Você: ' : '') + c.ultima.texto + ' · ' + horaChat(c.ultima.em) : c.matricula))));
+    }
+    function abrirThread() {
+      const mat = S.chatSel;
+      S.chatMostrado = mat;
+      if (!mat) { P.set(painel, h('div', { class: 'chat-vazio' }, 'Escolha uma conversa à esquerda ou escreva para um aluno.')); S.chatRecarregar = null; return; }
+      const todos = mat === '*';
+      const lista = h('div', { class: 'chat-lista', role: 'log', 'aria-live': 'polite', 'aria-label': 'Mensagens' }, h('div', { class: 'chat-vazio' }, 'Carregando…'));
+      const ta = h('textarea', { rows: '2', maxlength: '1000', placeholder: todos ? 'Aviso para todos os alunos em prova…' : 'Responder… (Enter envia, Shift+Enter quebra a linha)', 'aria-label': 'Mensagem' });
+      const btn = h('button', { type: 'submit', class: 'btn primario' }, 'Enviar');
+      const form = h('form', { class: 'chat-form' }, ta, btn);
+      const s = S.subs.find(x => x.matricula === mat);
+      P.set(painel,
+        h('div', { class: 'chat-thread-cab' },
+          h('h3', null, todos ? '📢 Aviso para todos' : nomeDe(mat), todos ? null : h('span', { class: 'peq muted mono', style: { marginLeft: '8px', fontWeight: '400' } }, mat)),
+          todos ? h('span', { class: 'peq muted' }, 'Aparece na conversa de todos os alunos, destacado em amarelo.')
+            : h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } },
+              s && s.status === 'em_andamento' && window.P.Cam ? h('button', { class: 'btn mini', onclick: () => verCamera(s) }, '📷 Ver e ouvir') : null,
+              s ? h('button', { class: 'btn mini', onclick: () => { trocarAba('acomp'); abrirDetalhe(mat); } }, 'Abrir prova do aluno') : null,
+              s && s.status !== 'em_andamento' ? h('span', { class: 'pilula' }, 'prova ' + (s.status === 'enviada' ? 'enviada' : s.status)) : null)),
+        lista, form);
+      let msgs = [];
+      const desenhar = () => {
+        P.set(lista, msgs.length ? msgs.map(m => h('div', { class: 'chat-msg ' + (todos ? 'todos' : m.de === 'prof' ? 'eu' : 'outro') + (m.enviando ? ' enviando' : '') }, m.texto,
+          h('span', { class: 'meta' }, (m.de === 'prof' ? 'Você' : nomeDe(mat)) + ' · ' + horaChat(m.em) + (m.enviando ? ' · enviando…' : (m.de === 'prof' && !todos ? (m.lida ? ' · ✓ visto' : ' · ainda não visto') : '')))))
+          : h('div', { class: 'chat-vazio' }, todos ? 'Nenhum aviso enviado.' : 'Nenhuma mensagem ainda.'));
+        lista.scrollTop = lista.scrollHeight;
+      };
+      let carregando = false, ultimaAssinatura = '';
+      const carregar = async () => {
+        if (carregando) return; carregando = true;
+        try {
+          const r = await chamar('prof_chat_listar', { matricula: mat }, { tentativas: 1 });
+          const novas = r.mensagens || [];
+          const assinatura = novas.map(m => m.id + (m.lida ? 'l' : '')).join(',');
+          if (S.chatSel === mat && !msgs.some(m => m.enviando) && assinatura !== ultimaAssinatura) { ultimaAssinatura = assinatura; msgs = novas; desenhar(); }
+        } catch (e) { P.set(lista, h('div', { class: 'alerta erro' }, e.message)); }
+        finally { carregando = false; }
+      };
+      S.chatRecarregar = carregar;
+      form.addEventListener('submit', async ev => {
+        ev.preventDefault();
+        const texto = ta.value.trim(); if (!texto) return;
+        if (todos && !(await P.modal({ titulo: 'Enviar aviso para todos?', corpo: h('div', null, h('p', null, 'A mensagem aparece para todos os alunos com a prova em andamento:'), h('blockquote', { style: { whiteSpace: 'pre-wrap' } }, texto)), botoes: [{ texto: 'Cancelar', valor: false }, { texto: 'Enviar para todos', classe: 'primario', valor: true }] }))) return;
+        const prov = { de: 'prof', texto, em: new Date().toISOString(), enviando: true };
+        msgs.push(prov); desenhar(); ta.value = ''; btn.disabled = true;
+        try { const r = await chamar('prof_chat_enviar', { matricula: mat, texto }, { tentativas: 1 }); msgs[msgs.indexOf(prov)] = r.mensagem; desenhar(); resumoChat(); }
+        catch (e) { msgs = msgs.filter(m => m !== prov); desenhar(); ta.value = texto; P.toast(e.message, 'erro', 6000); }
+        finally { btn.disabled = false; ta.focus(); }
+      });
+      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+      carregar().then(() => resumoChat());
+      ta.focus();
+    }
+    S.chatUI = { desenharConversas };
+    desenharConversas();
+    abrirThread();
   }
 
   function cartaoAdaptacoes(s) {
@@ -571,7 +754,8 @@
           })(), 'A aba Alunos da planilha pode fixar o tipo de alunos específicos (coluna “tipo”).'),
           chk('executarCodigo', 'Botão “Executar” nas questões de implementação (simulador T-SQL no navegador)'),
           h('p', { class: 'peq muted', style: { margin: '-6px 0 12px 28px' } }, 'Com ele, o aluno testa o código num banco de exemplo do cenário. Ele também consegue rodar um SELECT qualquer, o que permite conferir as objetivas de funções de data.'),
-          chk('exigirCamera', 'Exigir a câmera ligada para iniciar e durante a prova (o professor pode vê-la ao vivo; nada é gravado)'),
+          chk('exigirCamera', 'Exigir a câmera e o microfone ligados para iniciar e durante a prova (o professor pode ver e ouvir ao vivo; nada é gravado)'),
+          chk('chat', 'Chat: o aluno pode enviar perguntas ao professor durante a prova (aba “Mensagens”)'),
           campo('Matrículas dispensadas da câmera', inp('dispensaCamera'), 'Separe por vírgula ou espaço. Ex.: alunos sem webcam. Eles iniciam sem câmera, e isso fica registrado.'),
           chk('permitirGrupo', 'Permitir fazer a prova em grupo'),
           campo('Máximo de integrantes por grupo (incluindo quem inicia)', inp('maxIntegrantes', 'number')),

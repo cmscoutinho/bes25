@@ -4,7 +4,7 @@
 window.PROVA_CONFIG = {
   // URL do App da Web do Google Apps Script (termina em /exec)
   API_URL:
-    'https://script.google.com/macros/s/AKfycbx1ZdI73l5IEcDAyJey3SW-59cp923idZKHSv-VaXF2kUFwAwvJP3wt2_8Bl4IsMHIwjQ/exec',
+    'https://script.google.com/macros/s/AKfycbzpQkEId9M2pGUtAm2D8f_zP_qa3ie4yHL7TXlHhrgxMXNZY28uAxQY4fwqoyBTPoD9jg/exec',
 
   // Opcional: PDFs fixos hospedados junto com as páginas (pasta material/).
   // O normal é o professor enviar os slides pelo painel; eles ficam no Google Drive.

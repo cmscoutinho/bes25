@@ -37,7 +37,7 @@
             <li>A única consulta permitida é a aba <b>“Material de consulta”</b>: resumo dos conceitos, <b>funções e snippets T-SQL</b> e os <b>slides em PDF</b> (com busca). Ela também pode ser aberta ao lado da questão.</li>
             <li>Há questões <b>objetivas</b> (5 alternativas), <b>interativas</b> (arrastar e soltar), de <b>implementação de código</b> (em um editor T-SQL<span id="l-exec">, com o botão <b>Executar</b>, que roda o seu código num banco de exemplo do cenário e mostra resultados e erros como o SQL Server</span>) e <b>discursivas</b>. O valor de cada questão aparece no cabeçalho dela.</li>
             <li>A prova acontece em <b>tela cheia</b>. Sair da tela cheia, trocar de aba, minimizar a janela ou alternar para outro programa são ações <b>registradas e enviadas ao professor</b>, com horário e duração.</li>
-            <li id="l-inst-cam" class="oculto">A <b>câmera</b> precisa estar ligada para iniciar e durante toda a prova. <b>Nada é gravado nem fotografado</b>: o professor pode ver a imagem ao vivo, e um aviso aparece na sua tela enquanto ele estiver assistindo. Se a câmera for desligada, isso é registrado como ocorrência. <b>Se o computador não tiver câmera, use a do celular</b>: ele é pareado pelo QR code e fica apoiado mostrando você e a tela.</li>
+            <li id="l-inst-cam" class="oculto">A <b>câmera e o microfone</b> precisam estar ligados para iniciar e durante toda a prova. Escolha a sua câmera real (câmeras virtuais, como a do OBS, são sinalizadas ao professor). <b>Nada é gravado nem fotografado</b>: o professor pode ver e ouvir ao vivo, e um aviso aparece na sua tela enquanto ele estiver assistindo. Se a câmera for desligada, isso é registrado como ocorrência. <b>Se o computador não tiver câmera, use a do celular</b>: ele é pareado pelo QR code e fica apoiado mostrando você e a tela.</li>
             <li><b>Copiar, recortar e colar estão desativados</b> durante a prova.</li>
             <li>As respostas são salvas no seu navegador a cada alteração e enviadas ao servidor periodicamente. Se a internet cair, continue respondendo. Se o navegador fechar, entre de novo com o <b>mesmo nome e matrícula</b>.</li>
             <li>O relógio no topo mostra o tempo até o horário máximo. <b>Quando o tempo acabar, a prova é bloqueada e enviada automaticamente.</b></li>
@@ -73,13 +73,19 @@
             </label>
             <div class="cam-box oculto" id="l-camera">
               <div class="cam-cab"><b>Câmera</b> <span id="cam-estado" class="pilula">desligada</span></div>
-              <p class="peq" id="cam-desc">Esta prova exige a câmera ligada do início ao fim. <b>Nada é gravado nem fotografado:</b> o professor pode apenas ver a imagem ao vivo, e você é avisado na tela sempre que isso acontecer. Se este computador não tiver câmera, use a do celular.</p>
+              <p class="peq" id="cam-desc">Esta prova exige a câmera e o microfone ligados do início ao fim. <b>Nada é gravado nem fotografado:</b> o professor pode apenas ver e ouvir ao vivo, e você é avisado na tela sempre que isso acontecer. Se este computador não tiver câmera, use a do celular.</p>
               <div class="cam-linha">
                 <video id="cam-previa" class="oculto" autoplay muted playsinline aria-hidden="true"></video>
                 <div class="cam-botoes">
                   <button type="button" class="btn" id="btn-camera" aria-describedby="cam-desc">📷 Usar a câmera deste computador</button>
                   <button type="button" class="btn" id="btn-cam-celular" aria-describedby="cam-desc">📱 Usar a câmera do celular</button>
                 </div>
+              </div>
+              <div id="cam-disp" class="cam-disp oculto">
+                <label class="campo"><span>Câmera</span><select id="sel-cam"></select></label>
+                <label class="campo"><span>Microfone</span><select id="sel-mic"></select></label>
+                <div class="mic-nivel"><span class="peq muted" id="mic-rot">Fale algo para testar o microfone:</span><div class="barra" aria-hidden="true"><i id="mic-barra"></i></div></div>
+                <div id="cam-aviso"></div>
               </div>
               <div id="cam-par-entrada"></div>
               <div id="cam-erro"></div>
@@ -116,6 +122,7 @@
       </nav>
       <button class="btn mini btn-grupo" id="btn-grupo" title="Integrantes do grupo" aria-haspopup="dialog">👥 Individual</button>
       <button class="btn mini btn-ocorr" id="btn-ocorr" aria-haspopup="dialog">⚠ Ocorrências: 0</button>
+      <button class="btn mini btn-chat oculto" id="btn-chat" aria-controls="chat-painel" aria-expanded="false">💬 Professor<span class="chat-badge oculto" id="chat-badge"></span></button>
       <div class="salvamento" id="t-salv" title="Clique para salvar agora" style="cursor:pointer">—</div>
       <div class="relogio" id="t-relogio" title="Tempo restante" role="timer" aria-live="off" aria-label="Tempo restante">--:--</div>
       <button class="btn sucesso" id="btn-finalizar">Finalizar prova</button>
@@ -148,6 +155,31 @@
       <div id="env-acoes"></div>
     </div>
   </div>
+
+  <!-- splash: a prova está sendo preparada (evita um segundo clique em "Iniciar") -->
+  <div id="splash" class="overlay splash oculto" role="alertdialog" aria-modal="true" aria-labelledby="splash-tit" aria-describedby="splash-desc" aria-busy="true">
+    <div class="caixa">
+      <img src="img/uepa-logo.png" alt="">
+      <div class="spinner"></div>
+      <h2 id="splash-tit">Preparando sua prova…</h2>
+      <p id="splash-desc">A prova já vai começar. <b>Aguarde sem clicar</b> e sem sair da tela cheia.</p>
+    </div>
+  </div>
+
+  <!-- chat com o professor -->
+  <aside id="chat-painel" class="chat-painel oculto" aria-labelledby="chat-tit">
+    <div class="chat-cab">
+      <h2 id="chat-tit">💬 Mensagens com o professor</h2>
+      <button type="button" class="x" id="chat-fechar" aria-label="Fechar mensagens">×</button>
+    </div>
+    <p class="peq muted chat-nota">Use para tirar dúvidas sobre a prova. O professor responde por aqui; avisos para a turma também aparecem nesta conversa.</p>
+    <div id="chat-lista" class="chat-lista" role="log" aria-live="polite" aria-label="Conversa com o professor"></div>
+    <form id="chat-form" class="chat-form" autocomplete="off">
+      <label class="sr" for="chat-texto">Mensagem para o professor</label>
+      <textarea id="chat-texto" rows="2" maxlength="1000" placeholder="Escreva sua pergunta… (Enter envia, Shift+Enter quebra a linha)"></textarea>
+      <button type="submit" class="btn primario" id="chat-enviar">Enviar</button>
+    </form>
+  </aside>
 
   <div id="aviso-evento" class="aviso-evento oculto"></div>
   <div id="cam-mini" class="cam-mini oculto" title="Sua câmera (só ao vivo, nada é gravado)"><video autoplay muted playsinline aria-hidden="true"></video><span class="cam-mini-txt"></span></div>

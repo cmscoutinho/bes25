@@ -624,3 +624,68 @@ body.a11y .cam-vista, body.a11y .cam-off { font-size: 1rem; }
 @media (max-width: 520px) { .cam-par { grid-template-columns: 1fr; } }
 .cam-botoes { display: flex; flex-direction: column; gap: 6px; }
 .cam-off .cam-botoes { flex-direction: row; flex-wrap: wrap; }
+
+/* ---------- escolha de câmera/microfone ---------- */
+.cam-disp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 10px 0 4px; }
+.cam-disp .campo { margin: 0; }
+.cam-disp select { width: 100%; }
+.cam-disp .mic-nivel, .cam-disp #cam-aviso { grid-column: 1 / -1; }
+.mic-nivel { display: flex; align-items: center; gap: 10px; }
+.mic-nivel .barra { flex: 1; height: 8px; border-radius: 4px; background: var(--linha); overflow: hidden; }
+.mic-nivel .barra i { display: block; height: 100%; width: 0; background: #16a34a; transition: width .08s linear; }
+.cam-disp .alerta { margin: 2px 0 0; }
+@media (max-width: 560px) { .cam-disp { grid-template-columns: 1fr; } }
+
+/* ---------- splash ao iniciar ---------- */
+.splash .spinner { width: 46px; height: 46px; border-width: 4px; margin: 6px auto 18px; }
+.splash { animation: aparecer .15s ease-out; }
+@keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- chat com o professor (aluno) ---------- */
+.btn-chat { position: relative; }
+.chat-badge { display: inline-block; min-width: 18px; height: 18px; line-height: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: #dc2626; color: #fff; font-size: .72rem; font-weight: 700; text-align: center; }
+.btn-chat.piscar { animation: piscaChat 1s ease-in-out 3; }
+@keyframes piscaChat { 50% { box-shadow: 0 0 0 4px rgba(220, 38, 38, .45); } }
+.chat-painel { position: fixed; top: calc(var(--topo-h, 64px) + 8px); right: 12px; bottom: 12px; width: min(380px, 94vw); z-index: 70; background: #fff; border: 1px solid var(--linha); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, .22); display: flex; flex-direction: column; }
+.chat-cab { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 4px 14px; }
+.chat-cab h2 { font-size: 1rem; margin: 0; }
+.chat-cab .x, .chat-thread-cab .x { background: none; border: 0; font-size: 1.5rem; line-height: 1; cursor: pointer; color: var(--tinta-2, #444); padding: 2px 8px; border-radius: 6px; }
+.chat-cab .x:hover { background: var(--fundo, #f4f4f4); }
+.chat-nota { margin: 0 14px 6px; }
+.chat-lista { flex: 1; overflow-y: auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; background: #faf9f7; border-top: 1px solid var(--linha); border-bottom: 1px solid var(--linha); }
+.chat-vazio { margin: auto; text-align: center; color: var(--tinta-3, #777); font-size: .88rem; padding: 20px; }
+.chat-msg { max-width: 86%; padding: 7px 10px 5px; border-radius: 12px; font-size: .9rem; line-height: 1.38; white-space: pre-wrap; word-wrap: break-word; }
+.chat-msg .meta { display: block; font-size: .7rem; opacity: .75; margin-top: 3px; }
+.chat-msg.eu { align-self: flex-end; background: #1e3a8a; color: #fff; border-bottom-right-radius: 4px; }
+.chat-msg.outro { align-self: flex-start; background: #fff; border: 1px solid var(--linha); border-bottom-left-radius: 4px; }
+.chat-msg.todos { align-self: stretch; max-width: none; background: #fef3c7; border: 1px solid #f59e0b; color: #78350f; }
+.chat-msg.todos .meta, .chat-msg.eu .meta { opacity: 1; }
+.chat-msg.enviando { opacity: .6; }
+.chat-form { display: flex; gap: 8px; padding: 10px 12px; align-items: flex-end; }
+.chat-form textarea { flex: 1; resize: none; min-height: 44px; max-height: 120px; font: inherit; font-size: .9rem; padding: 8px 10px; border: 1px solid var(--linha); border-radius: 8px; }
+body.a11y .chat-msg, body.a11y .chat-form textarea { font-size: 1.05rem; }
+
+/* ---------- chat (professor) ---------- */
+.prof-aba .chat-badge { margin-left: 6px; }
+.chat-prof { display: grid; grid-template-columns: 300px 1fr; gap: 14px; min-height: 480px; }
+.chat-convs { border: 1px solid var(--linha); border-radius: 10px; overflow: hidden; background: #fff; align-self: start; }
+.chat-conv { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--linha); padding: 10px 12px; cursor: pointer; font: inherit; }
+.chat-conv:hover { background: #f6f5f2; }
+.chat-conv.ativa { background: #eef2ff; box-shadow: inset 3px 0 0 #1e3a8a; }
+.chat-conv .nome { font-weight: 600; display: flex; justify-content: space-between; gap: 6px; }
+.chat-conv .prev { font-size: .8rem; color: var(--tinta-3, #777); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; margin-top: 2px; }
+.chat-conv.nova .prev { color: #7f1d1d; font-weight: 600; }
+.chat-thread { border: 1px solid var(--linha); border-radius: 10px; background: #fff; display: flex; flex-direction: column; height: 560px; }
+.chat-thread .chat-lista { border-radius: 0; }
+.chat-thread-cab { padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chat-thread-cab h3 { margin: 0; font-size: 1rem; }
+.chat-msg.eu .visto { font-weight: 600; }
+@media (max-width: 860px) { .chat-prof { grid-template-columns: 1fr; } }
+.cam-som { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.notif-chat { position: fixed; top: 76px; right: 14px; z-index: 9000; display: flex; flex-direction: column; gap: 10px; width: min(360px, 92vw); }
+.notif { background: #fff; border: 1px solid var(--linha); border-left: 5px solid #dc2626; border-radius: 10px; box-shadow: 0 10px 28px rgba(0,0,0,.22); padding: 10px 12px; animation: aparecer .2s ease-out; }
+.notif-tit { font-weight: 700; margin-bottom: 3px; }
+.notif-txt { font-size: .88rem; color: var(--tinta-2, #333); white-space: pre-wrap; max-height: 5.5em; overflow: hidden; }
+.notif-acoes { display: flex; gap: 6px; margin-top: 8px; }
+td .chat-badge { margin-left: 6px; vertical-align: middle; }
+body.chat-aberto .cam-mini, body.chat-aberto .cam-vista { right: calc(min(380px, 94vw) + 26px); }

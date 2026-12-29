@@ -112,6 +112,8 @@
     $('#in-a11y').addEventListener('change', () => document.body.classList.toggle('a11y', $('#in-a11y').checked));
     $('#f-inicio').addEventListener('submit', entrar);
     $('#btn-camera').addEventListener('click', ativarCameraEntrada);
+    $('#sel-cam').addEventListener('change', trocarDispositivo);
+    $('#sel-mic').addEventListener('change', trocarDispositivo);
     $('#btn-cam-religar').addEventListener('click', religarCamera);
     $('#btn-cam-celular').addEventListener('click', () => parearCelular($('#cam-par-entrada'), false, () => mostrarCamEntrada(true, null, 'celular')));
     $('#btn-cam-off-celular').addEventListener('click', parearCelularNaProva);
@@ -170,6 +172,7 @@
 
   async function entrar(ev) {
     ev.preventDefault();
+    if (S.entrando || S.emProva) return;   // segundo clique enquanto a prova abre
     const erro = $('#l-erro');
     P.set(erro);
     const nome = $('#in-nome').value.replace(/\s+/g, ' ').trim();
@@ -190,19 +193,29 @@
     S.entrando = true;
     const btn = $('#btn-iniciar');
     btn.disabled = true; btn.textContent = 'Entrando…';
+    mostrarSplash(true);
     try {
       const local = lerLocal(mat);
-      const r = await P.api('iniciar', { nome, matricula: mat, camera: camAtiva() ? CAM.modo : undefined, parId: CAM.modo === 'celular' ? CAM.parId : undefined, integrantes, tipo: tipoSel ? tipoSel.value : undefined, codigoAcesso, acessivel: $('#in-a11y').checked || undefined, token: local && !local.finalizado ? local.token : undefined, ua: navigator.userAgent }, { tentativas: 2 });
+      const r = await P.api('iniciar', { nome, matricula: mat, camera: camAtiva() ? CAM.modo : undefined, camInfo: camAtiva() ? camInfo() : undefined, parId: CAM.modo === 'celular' ? CAM.parId : undefined, integrantes, tipo: tipoSel ? tipoSel.value : undefined, codigoAcesso, acessivel: $('#in-a11y').checked || undefined, token: local && !local.finalizado ? local.token : undefined, ua: navigator.userAgent }, { tentativas: 2 });
       await fs.catch(() => { });
       localStorage.setItem(LS + 'ultimo', JSON.stringify({ nome, matricula: mat, a11y: $('#in-a11y').checked }));
       iniciarProva(r, local);
+      setTimeout(() => mostrarSplash(false), 350);
     } catch (e) {
+      mostrarSplash(false);
       sairTelaCheia();
       erro.append(h('div', { class: 'alerta erro', role: 'alert' }, e.message));
     } finally {
       S.entrando = false;
       btn.textContent = 'Iniciar prova em tela cheia';
     }
+  }
+
+  /** Tela de espera entre o clique em "Iniciar" e a prova aberta: impede um segundo clique. */
+  function mostrarSplash(sim) {
+    const el = $('#splash');
+    el.classList.toggle('oculto', !sim);
+    if (sim) P.anunciar('Preparando sua prova. Aguarde.');
   }
 
   // ============================================================
@@ -272,6 +285,7 @@
     renderMaterial();
     ativarMonitoramento();
     iniciarCameraProva();
+    iniciarChat(r);
     if (!fsSuportado()) registrar('sem_tela_cheia', 'navegador sem suporte a tela cheia');
     else if (!fsElemento()) { registrar('saida_tela_cheia', 'iniciou fora da tela cheia'); mon.fsSaidaEm = Date.now(); mostrarOverlayFS(); }
     if (r.retomada) P.toast('Prova retomada. Suas respostas foram recuperadas.', 'ok', 4500);
@@ -587,7 +601,7 @@
   // ============================================================
   //  Câmera: exigida para iniciar; o professor pode vê-la ao vivo (nada é gravado)
   // ============================================================
-  const CAM = { modo: null, stream: null, pc: null, idAtual: null, timer: null, offEm: null, consultando: false, parId: null, celOk: false, parTimer: null };
+  const CAM = { modo: null, stream: null, pc: null, idAtual: null, timer: null, offEm: null, consultando: false, parId: null, celOk: false, parTimer: null, camId: null, micId: null, pararMedidor: null };
   const camLocalAtiva = () => !!(CAM.stream && CAM.stream.getVideoTracks().some(t => t.readyState === 'live'));
   const camAtiva = () => (CAM.modo === 'celular' ? CAM.celOk : camLocalAtiva());
   function mostrarCamEntrada(ok, msg, origem) {
@@ -597,20 +611,79 @@
     $('#btn-camera').textContent = ok && origem !== 'celular' ? '✔ Câmera deste computador ativa' : '📷 Usar a câmera deste computador';
     $('#btn-cam-celular').textContent = ok && origem === 'celular' ? '✔ Câmera do celular ativa' : '📱 Usar a câmera do celular';
     $('#cam-previa').classList.toggle('oculto', !(ok && origem === 'local'));
+    if (!(ok && origem === 'local')) { $('#cam-disp').classList.add('oculto'); if (CAM.pararMedidor) { CAM.pararMedidor(); CAM.pararMedidor = null; } }
     P.set($('#cam-erro'), msg ? h('div', { class: 'alerta erro', role: 'alert' }, msg) : null);
     if (ok) P.set($('#l-erro'));
   }
   function pararPareamento() { clearInterval(CAM.parTimer); CAM.parTimer = null; }
   async function ativarCameraEntrada() {
+    const b = $('#btn-camera');
+    b.disabled = true;
     try {
-      const st = await P.Cam.ligar();
+      let st = await P.Cam.ligar({ camId: CAM.camId, micId: CAM.micId });
+      let d = await P.Cam.listar();
+      // o navegador pode ter escolhido uma câmera virtual (OBS etc.): se houver uma real, usa a real
+      const vt = st.getVideoTracks()[0];
+      if (!CAM.camId && vt && P.Cam.ehVirtual(vt.label)) {
+        const real = d.cams.find(c => !c.virtual);
+        if (real) { st.getTracks().forEach(t => t.stop()); st = await P.Cam.ligar({ camId: real.id }); d = await P.Cam.listar(); }
+      }
       pararPareamento(); P.set($('#cam-par-entrada'));
       CAM.modo = 'local'; CAM.celOk = false;
-      usarStream(st);
-      $('#cam-previa').srcObject = st;
-      mostrarCamEntrada(true, null, 'local');
-      P.anunciar('Câmera deste computador ativada.');
+      aplicarStreamEntrada(st, d);
+      P.anunciar('Câmera deste computador ativada' + (st.getAudioTracks().length ? ', com microfone.' : ', mas sem microfone.') + ' Confira a câmera e o microfone escolhidos.');
     } catch (e) { mostrarCamEntrada(false, e.message); }
+    finally { b.disabled = false; }
+  }
+  function aplicarStreamEntrada(st, d) {
+    usarStream(st);
+    $('#cam-previa').srcObject = st;
+    mostrarCamEntrada(true, null, 'local');
+    preencherDispositivos(d);
+    if (CAM.pararMedidor) CAM.pararMedidor();
+    CAM.pararMedidor = P.Cam.medidor(st, $('#mic-barra'));
+  }
+  /** Mostra as listas de câmeras e microfones, com a que está em uso selecionada. */
+  function preencherDispositivos(d) {
+    const vt = CAM.stream && CAM.stream.getVideoTracks()[0], at = CAM.stream && CAM.stream.getAudioTracks()[0];
+    const cfgV = vt && vt.getSettings ? vt.getSettings() : {}, cfgA = at && at.getSettings ? at.getSettings() : {};
+    let idV = cfgV.deviceId || '', idA = cfgA.deviceId || '';
+    if (!idV && vt) { const c = d.cams.find(x => x.nome === vt.label); if (c) idV = c.id; }
+    if (!idA && at) { const m = d.mics.find(x => x.nome === at.label); if (m) idA = m.id; }
+    CAM.camId = idV || CAM.camId; CAM.micId = at ? (idA || CAM.micId) : null;
+    const sc = $('#sel-cam'), sm = $('#sel-mic');
+    P.set(sc, d.cams.map(c => h('option', { value: c.id }, c.nome + (c.virtual ? ' (câmera virtual)' : ''))));
+    if (idV) sc.value = idV;
+    P.set(sm, d.mics.length ? d.mics.map(m => h('option', { value: m.id }, m.nome)) : h('option', { value: '' }, 'Nenhum microfone encontrado'));
+    if (at && idA) sm.value = idA;
+    sm.disabled = !d.mics.length;
+    $('#cam-disp').classList.remove('oculto');
+    const virtual = vt && P.Cam.ehVirtual(vt.label);
+    P.set($('#cam-aviso'),
+      virtual ? h('div', { class: 'alerta aviso', role: 'alert' }, h('b', null, 'Esta parece ser uma câmera virtual'), ' (programa como OBS, que pode exibir outro vídeo). Escolha a câmera real na lista acima. Se continuar com ela, o professor será avisado.') : null,
+      !at ? h('div', { class: 'alerta aviso', role: 'alert' }, h('b', null, 'Microfone não disponível.'), ' Permita o microfone para este site (ícone na barra de endereço) e clique de novo em “Usar a câmera deste computador”. Sem microfone, a prova inicia, mas o professor é avisado.') : null);
+    $('#mic-rot').textContent = at ? 'Fale algo para testar o microfone:' : 'Sem microfone.';
+  }
+  async function trocarDispositivo() {
+    const camId = $('#sel-cam').value || null, micId = $('#sel-mic').value || null;
+    const sc = $('#sel-cam'), sm = $('#sel-mic');
+    sc.disabled = sm.disabled = true;
+    if (CAM.stream) { CAM.stream.getTracks().forEach(t => t.stop()); }
+    try {
+      const st = await P.Cam.ligar({ camId, micId });
+      CAM.camId = camId; CAM.micId = micId;
+      aplicarStreamEntrada(st, await P.Cam.listar());
+      P.anunciar('Dispositivo alterado.');
+    } catch (e) {
+      CAM.stream = null;
+      mostrarCamEntrada(false, e.message);
+    } finally { sc.disabled = false; sm.disabled = !sm.options.length || !sm.options[0].value; }
+  }
+  /** Descrição da câmera para o registro do professor (nome, câmera virtual, microfone). */
+  function camInfo() {
+    if (CAM.modo !== 'local' || !CAM.stream) return undefined;
+    const vt = CAM.stream.getVideoTracks()[0], at = CAM.stream.getAudioTracks()[0];
+    return { nome: vt ? vt.label : '', virtual: !!(vt && P.Cam.ehVirtual(vt.label)), microfone: !!at, mic: at ? at.label : '' };
   }
   /** Gera o QR code/código, mostra no contêiner e espera o celular conectar. */
   async function parearCelular(cont, naProva, aoConectar) {
@@ -679,9 +752,10 @@
     t.addEventListener('unmute', () => { clearTimeout(tMudo); if (CAM.offEm && camAtiva()) camVoltou(); });
     const mini = $('#cam-mini video');
     if (mini) mini.srcObject = st;
-    if (CAM.pc) CAM.pc.getSenders().forEach(snd => { if (snd.track && snd.track.kind === 'video') snd.replaceTrack(t).catch(() => { }); });
+    P.Cam.trocarTrilhas(CAM.pc, st);
   }
   function iniciarCameraProva() {
+    if (CAM.pararMedidor) { CAM.pararMedidor(); CAM.pararMedidor = null; }
     if (!CAM.modo && !S.camExigida) return;
     atualizarMini();
     if (camAtiva()) $('#cam-mini').classList.remove('oculto');
@@ -711,7 +785,7 @@
   async function religarCamera() {
     const b = $('#btn-cam-religar');
     b.disabled = true;
-    try { const st = await P.Cam.ligar(); pararPareamento(); CAM.modo = 'local'; CAM.celOk = false; $('#cam-vista').classList.add('oculto'); usarStream(st); camVoltou(); consultarSinal(); P.anunciar('Câmera reativada.'); }
+    try { const st = await P.Cam.ligar({ camId: CAM.camId, micId: CAM.micId }); pararPareamento(); CAM.modo = 'local'; CAM.celOk = false; $('#cam-vista').classList.add('oculto'); usarStream(st); camVoltou(); consultarSinal(); P.anunciar('Câmera reativada.'); }
     catch (e) { P.toast(e.message, 'erro', 8000); }
     finally { b.disabled = false; }
   }
@@ -720,12 +794,13 @@
     CAM.consultando = true;
     try {
       const r = await P.api('cam_sinal', { matricula: S.matricula, token: S.token, modo: CAM.modo || 'local' }, { tentativas: 0, timeout: 15000 });
+      if (r.chat !== undefined) verVersaoChat(r.chat);
       if (CAM.modo === 'celular') {
         CAM.celOk = !!(r.celular && r.celular.ok);
         if (!CAM.celOk) camCaiu('a câmera do celular parou de responder (tela apagada, página fechada ou sem internet)');
         else if (CAM.offEm) camVoltou();
         const v = $('#cam-vista');
-        v.textContent = '👁 O professor está vendo a câmera do seu celular agora (ao vivo, sem gravação).';
+        v.textContent = '👁 O professor está vendo e ouvindo você pelo celular agora (ao vivo, sem gravação).';
         v.classList.toggle('oculto', !(r.vista && CAM.celOk));
         return;
       }
@@ -745,7 +820,7 @@
         const st = r.pc.connectionState;
         if (st === 'connected') {
           const v = $('#cam-vista');
-          v.textContent = '👁 O professor está vendo sua câmera agora (ao vivo, sem gravação).';
+          v.textContent = '👁 O professor está ' + (CAM.stream && CAM.stream.getAudioTracks().length ? 'vendo e ouvindo você' : 'vendo sua câmera') + ' agora (ao vivo, sem gravação).';
           v.classList.remove('oculto');
         } else if (st === 'failed' || st === 'closed' || st === 'disconnected') { if (CAM.pc === r.pc) encerrarVista(); }
       });
@@ -759,12 +834,127 @@
     $('#cam-vista').classList.add('oculto');
   }
   function pararCamera() {
+    pararChat();
     clearInterval(CAM.timer); CAM.timer = null;
     pararPareamento();
     encerrarVista();
     if (CAM.stream) { CAM.stream.getTracks().forEach(t => t.stop()); CAM.stream = null; }
     ['#cam-mini', '#cam-off'].forEach(sel => { const el = $(sel); if (el) el.classList.add('oculto'); });
   }
+
+  // ============================================================
+  //  Chat com o professor. A versão das mensagens vem junto do sinal da câmera (sem requisição extra);
+  //  sem câmera, uma consulta leve a cada 8 s. As mensagens só são baixadas quando a versão muda.
+  // ============================================================
+  const CHAT = { ativo: false, v: null, msgs: [], ids: new Set(), aberto: false, timer: null, buscando: false, pendente: false, naoLidas: 0 };
+  function iniciarChat(r) {
+    CHAT.ativo = !!r.chat;
+    $('#btn-chat').classList.toggle('oculto', !CHAT.ativo);
+    if (!CHAT.ativo) return;
+    CHAT.v = null; CHAT.msgs = []; CHAT.ids = new Set(); CHAT.naoLidas = 0;
+    buscarChat(true);
+    clearInterval(CHAT.timer);
+    CHAT.timer = setInterval(() => { if (!CAM.timer) sinalChat(); }, 8000);
+  }
+  function pararChat() {
+    clearInterval(CHAT.timer); CHAT.timer = null;
+    abrirChat(false);
+    $('#btn-chat').classList.add('oculto');
+  }
+  async function sinalChat() {
+    if (!S.emProva || S.finalizando) return;
+    try { const r = await P.api('chat_sinal', { matricula: S.matricula, token: S.token }, { tentativas: 0, timeout: 12000 }); if (r.chat !== undefined) verVersaoChat(r.chat); } catch (e) { }
+  }
+  function verVersaoChat(v) { if (CHAT.ativo && v !== CHAT.v) buscarChat(false); }
+  async function buscarChat(inicial) {
+    if (CHAT.buscando) { CHAT.pendente = true; return; }
+    CHAT.buscando = true;
+    try {
+      const r = await P.api('chat_listar', { matricula: S.matricula, token: S.token, marcarLidas: CHAT.aberto || undefined }, { tentativas: inicial ? 2 : 0, timeout: 15000 });
+      CHAT.v = r.chat;
+      const novas = (r.mensagens || []).filter(m => !CHAT.ids.has(m.id));
+      CHAT.msgs = r.mensagens || [];
+      CHAT.msgs.forEach(m => CHAT.ids.add(m.id));
+      const doProf = novas.filter(m => m.de === 'prof');
+      if (inicial) CHAT.naoLidas = doProf.filter(m => !m.lida && !m.todos).length;
+      else if (doProf.length) {
+        if (!CHAT.aberto) CHAT.naoLidas += doProf.length;
+        const ult = doProf[doProf.length - 1];
+        avisoChat(ult);
+      }
+      renderChat();
+    } catch (e) { /* tenta na próxima versão */ }
+    finally {
+      CHAT.buscando = false;
+      if (CHAT.pendente) { CHAT.pendente = false; buscarChat(false); }
+    }
+  }
+  function bipe() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      const c = new AC(), o = c.createOscillator(), g = c.createGain();
+      o.frequency.value = 880; g.gain.setValueAtTime(.08, c.currentTime); g.gain.exponentialRampToValueAtTime(.0001, c.currentTime + .35);
+      o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .36); setTimeout(() => c.close(), 600);
+    } catch (e) { }
+  }
+  function avisoChat(m) {
+    const rot = m.todos ? 'Aviso do professor para a turma' : 'Nova mensagem do professor';
+    bipe();
+    if (CHAT.aberto) { P.anunciar(rot + ': ' + m.texto); return; }
+    P.toast('💬 ' + rot + ' — clique em “💬 Professor” no topo para ler.', 'aviso', 7000);
+    const b = $('#btn-chat'); b.classList.remove('piscar'); void b.offsetWidth; b.classList.add('piscar');
+  }
+  const horaCurta = iso => { const d = new Date(iso); return isNaN(d) ? '' : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  function renderChat() {
+    const badge = $('#chat-badge');
+    badge.textContent = CHAT.naoLidas; badge.classList.toggle('oculto', !CHAT.naoLidas);
+    $('#btn-chat').setAttribute('aria-label', 'Mensagens com o professor' + (CHAT.naoLidas ? ', ' + CHAT.naoLidas + ' não lida' + (CHAT.naoLidas > 1 ? 's' : '') : ''));
+    const lista = $('#chat-lista');
+    const noFim = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 40;
+    P.set(lista, CHAT.msgs.length ? CHAT.msgs.map(m => h('div', { class: 'chat-msg ' + (m.todos ? 'todos' : m.de === 'aluno' ? 'eu' : 'outro') + (m.enviando ? ' enviando' : '') },
+      m.texto,
+      h('span', { class: 'meta' }, (m.todos ? '📢 Aviso para a turma · ' : m.de === 'aluno' ? 'Você · ' : 'Professor · ') + horaCurta(m.em) + (m.enviando ? ' · enviando…' : (m.de === 'aluno' && m.lida ? ' · ✓ visto' : '')))))
+      : h('div', { class: 'chat-vazio' }, 'Nenhuma mensagem ainda. Se tiver uma dúvida sobre a prova, escreva abaixo.'));
+    if (noFim || CHAT.aberto) lista.scrollTop = lista.scrollHeight;
+  }
+  function abrirChat(sim) {
+    CHAT.aberto = !!sim;
+    $('#chat-painel').classList.toggle('oculto', !sim);
+    document.body.classList.toggle('chat-aberto', !!sim);
+    $('#btn-chat').setAttribute('aria-expanded', sim ? 'true' : 'false');
+    if (sim) {
+      const tinha = CHAT.naoLidas;
+      CHAT.naoLidas = 0; renderChat();
+      if (tinha) buscarChat(false);   // marca como lidas no servidor
+      $('#chat-texto').focus();
+    }
+  }
+  async function enviarChat(ev) {
+    ev.preventDefault();
+    const ta = $('#chat-texto'), texto = ta.value.trim();
+    if (!texto) return;
+    if (texto.length > 1000) return P.toast('Mensagem muito longa (máximo de 1000 caracteres).', 'erro');
+    const prov = { id: 'tmp' + P.uid(), de: 'aluno', texto, em: new Date(agoraServ()).toISOString(), enviando: true };
+    CHAT.msgs.push(prov); renderChat();
+    ta.value = ''; $('#chat-enviar').disabled = true;
+    try {
+      const r = await P.api('chat_enviar', { matricula: S.matricula, token: S.token, texto }, { tentativas: 1 });
+      const i = CHAT.msgs.indexOf(prov);
+      if (i >= 0) CHAT.msgs[i] = r.mensagem;
+      CHAT.ids.add(r.mensagem.id);
+      renderChat();
+      P.anunciar('Mensagem enviada ao professor.');
+    } catch (e) {
+      CHAT.msgs = CHAT.msgs.filter(m => m !== prov); renderChat();
+      if (!ta.value) ta.value = texto;
+      P.toast(e.message, 'erro', 6000);
+    } finally { $('#chat-enviar').disabled = false; ta.focus(); }
+  }
+  $('#btn-chat').addEventListener('click', () => abrirChat(!CHAT.aberto));
+  $('#chat-fechar').addEventListener('click', () => { abrirChat(false); $('#btn-chat').focus(); });
+  $('#chat-form').addEventListener('submit', enviarChat);
+  $('#chat-texto').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#chat-form').requestSubmit(); } });
+  $('#chat-painel').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); abrirChat(false); $('#btn-chat').focus(); } });
 
   // ============================================================
   //  Monitoramento (tela cheia, abas, foco) e bloqueio de copiar/colar
