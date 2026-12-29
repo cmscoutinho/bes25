@@ -3,7 +3,8 @@
  */
 window.PROVA_CONFIG = {
   // URL do App da Web do Google Apps Script (termina em /exec)
-  API_URL: 'COLE_AQUI_A_URL_DO_APPS_SCRIPT',
+  API_URL:
+    'https://script.google.com/macros/s/AKfycbx1ZdI73l5IEcDAyJey3SW-59cp923idZKHSv-VaXF2kUFwAwvJP3wt2_8Bl4IsMHIwjQ/exec',
 
   // Opcional: PDFs fixos hospedados junto com as páginas (pasta material/).
   // O normal é o professor enviar os slides pelo painel; eles ficam no Google Drive.
@@ -13,5 +14,5 @@ window.PROVA_CONFIG = {
   // O STUN do Google resolve a maioria das redes. Se a visualização não conectar na rede da
   // universidade, acrescente um servidor TURN, por exemplo:
   // { urls: 'turn:turn.exemplo.com:3478', username: 'usuario', credential: 'senha' }
-  ICE_SERVERS: [{ urls: 'stun:stun.l.google.com:19302' }]
+  ICE_SERVERS: [{ urls: 'stun:stun.l.google.com:19302' }],
 };
