@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#6b1f2a">
+  <title>Câmera da prova · Banco de Dados III</title>
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="pg-celular">
+  <div class="faixa-inst"></div>
+  <main class="cel">
+    <div class="cel-cab">
+      <img src="img/uepa-logo.png" alt="Brasão da Universidade do Estado do Pará">
+      <div><div class="inst">UEPA · Banco de Dados III</div><h1>Câmera da prova</h1></div>
+    </div>
+
+    <section id="cel-codigo" class="cartao oculto">
+      <p>Digite o código que aparece na tela do computador, junto do QR code.</p>
+      <form id="f-cel" autocomplete="off">
+        <label class="campo"><span>Código de pareamento</span>
+          <input type="text" id="cel-in-cod" maxlength="8" inputmode="text" autocapitalize="characters" spellcheck="false" style="font-family:var(--mono);letter-spacing:.2em;text-transform:uppercase;font-size:1.4rem">
+        </label>
+        <button class="btn primario" type="submit" style="width:100%">Conectar</button>
+      </form>
+    </section>
+
+    <section id="cel-camera" class="oculto">
+      <div class="cel-video"><video id="cel-video" autoplay muted playsinline aria-label="Imagem da câmera do celular"></video></div>
+      <div id="cel-estado" class="cel-estado" role="status" aria-live="polite">Conectando…</div>
+      <div id="cel-vista" class="cel-vista oculto" role="status">👁 O professor está vendo esta câmera agora (ao vivo, sem gravação).</div>
+      <div class="cel-botoes">
+        <button type="button" class="btn" id="cel-trocar">🔄 Trocar câmera</button>
+        <button type="button" class="btn primario oculto" id="cel-religar">📷 Reativar câmera</button>
+      </div>
+      <ul class="cel-dicas peq">
+        <li>Apoie o celular de modo que mostre <b>você e a tela do computador</b>.</li>
+        <li>Deixe <b>esta página aberta e a tela do celular ligada</b> até o fim da prova. Se possível, ligue o carregador.</li>
+        <li>Não use o celular para outra coisa: se a página sair da tela, a câmera para e isso é registrado como ocorrência.</li>
+        <li>Nada é gravado nem fotografado. O professor pode apenas ver a imagem ao vivo.</li>
+      </ul>
+      <p class="peq muted" id="cel-mat"></p>
+    </section>
+
+    <div id="cel-erro"></div>
+  </main>
+  <script src="js/config.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/camera.js"></script>
+  <script src="js/celular.js"></script>
+</body>
+</html>
